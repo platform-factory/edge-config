@@ -1,61 +1,205 @@
 # edge-config
 
-This repo **will** declare all routing — internal and external — plus the DNS and WAF (Web Application Firewall) configuration that goes with it, because the folder a change lands in is what decides who reviews it: the repo boundary is the approval boundary ([ADR-0001](https://github.com/platform-factory/platform-factory-concept/blob/main/docs/adr/0001-repo-boundary-is-approval-boundary.md)), and putting every route in one place is what makes that boundary reviewable ([ADR-0002](https://github.com/platform-factory/platform-factory-concept/blob/main/docs/adr/0002-all-routes-in-edge-config.md)). **Today it holds the route tree and its check** (below); the DNS and WAF configuration are Terraform in `platform-bootstrap`, not here ([ADR-0021 §5–§7](https://github.com/platform-factory/platform-factory-concept/blob/main/docs/adr/0021-the-approval-boundary-on-the-config-connector-engine.md)). The boundary in file form is `.github/CODEOWNERS`, which routes `/external/` to `@platform-factory/security`; the required-reviewer rule that will enforce it is a ruleset change made by hand and recorded in `platform-factory/.github` ([ADR-0021 §10](https://github.com/platform-factory/platform-factory-concept/blob/main/docs/adr/0021-the-approval-boundary-on-the-config-connector-engine.md)).
+Every route the platform serves, internal or external, is a file in this repo.
+The folder a route file sits in says how exposed the route is, and it also
+decides who must approve the change: the repo boundary is the approval boundary
+([ADR-0001](https://github.com/platform-factory/platform-factory-concept/blob/main/docs/adr/0001-repo-boundary-is-approval-boundary.md)),
+and every route is in one place so that the boundary can be reviewed
+([ADR-0002](https://github.com/platform-factory/platform-factory-concept/blob/main/docs/adr/0002-all-routes-in-edge-config.md)).
+The DNS zones and the Cloud Armor policy (the WAF) are not here: they are
+Terraform in `platform-bootstrap`'s `layers/1-network`
+([ADR-0021 §5–§7](https://github.com/platform-factory/platform-factory-concept/blob/main/docs/adr/0021-the-approval-boundary-on-the-config-connector-engine.md)).
+
+Project words on this page (M3, claim numbers such as C-09) are defined in the
+concept repo's
+[glossary](https://github.com/platform-factory/platform-factory-concept/blob/main/docs/GLOSSARY.md).
+
+## The rule
+
+A pull request that changes anything under `external/` or `.github/` cannot
+merge into `main` without one approval from the `security` team. Every pull
+request also needs the status check `route files` to pass. Both are rules of
+this repo's ruleset `main-protection`, which also refuses a force push to
+`main` and its deletion (read with
+`gh api repos/platform-factory/edge-config/rules/branches/main`, 2026-11-28).
+
+`.github/` is on the list because a pull request that edits the workflow can
+make its own required check pass (edge-config#19, in M3). That pattern was
+added on 2026-11-11. `.github/CODEOWNERS` names `security` for `/external/`
+and `platform` for everything else, but the ruleset does not turn on
+code-owner review, so CODEOWNERS is not what blocks a merge.
 
 ## The route tree
 
 A route is one file, `<exposure>/<system>/<route>.yaml`, with `<exposure>` either
-`external` or `internal`, and `<system>` a System in
-[`systems`](https://github.com/platform-factory/systems) `tenants/`:
+`external` or `internal`, and `<system>` a System with a tenant file in
+[`systems`](https://github.com/platform-factory/systems) `tenants/`. Today the
+tree holds one route:
 
 ```
-internal/
+external/
 └── svc-hello/
     └── hello-internal.yaml   host: hello-internal, service: svc-hello, port: 80
 ```
 
-`external/` is empty until the required-reviewer rule is live: the first
-external route is one of C-13's merges, made under that rule (the M3 readiness
-note in the claims register).
+`internal/` holds no route. `hello-internal.yaml` began in `internal/` and was
+moved into `external/` by one `git mv` in edge-config#7, merged on 2026-11-03.
+That was the flip case of claim C-09 ("the flip forces review"). The file's
+name and the comments inside it date from before the move. The folder is what
+makes it external, so its hostname is `hello-internal.ref.thecloudgeek.io`.
 
 The file has four fields: `host`, a label (`^[a-z][a-z0-9-]{0,30}[a-z0-9]$`),
-`service`, a Service in the System's namespace, `port`, an integer, and
-optionally `path`, a prefix (default `/`). There is **no `exposure` field**: the
-folder is the only thing that says how exposed a route is, and the platform
-reads it ([ADR-0021 §2](https://github.com/platform-factory/platform-factory-concept/blob/main/docs/adr/0021-the-approval-boundary-on-the-config-connector-engine.md)).
+`service`, a Service in the System's namespace, `port`, an integer from 1 to
+65535, and optionally `path`, a prefix (default `/`). There is **no `exposure`
+field**: the folder is the only thing that says how exposed a route is, and the
+platform reads it
+([ADR-0021 §2](https://github.com/platform-factory/platform-factory-concept/blob/main/docs/adr/0021-the-approval-boundary-on-the-config-connector-engine.md)).
 The hostname is `<host>.ref.thecloudgeek.io` for an external route and
 `<host>.internal.ref.thecloudgeek.io` for an internal one. A route changes no
 DNS: each zone has one wildcard record.
 
-Flipping a route from internal to external is one `git mv` of its file into
+Moving a route from internal to external is one `git mv` of its file into
 `external/<system>/`, which changes nothing in it. That pull request touches
-`external/`, so it needs an approval from the `security` team
-([ADR-0021 §10](https://github.com/platform-factory/platform-factory-concept/blob/main/docs/adr/0021-the-approval-boundary-on-the-config-connector-engine.md)).
-Removing a file removes its route.
+`external/`, so it needs an approval from `security`. Removing a file removes
+its route.
 
-`scripts/check_routes.py` runs on every pull request and refuses: a top-level
-`exposure`, `system` or `route` key; an unknown key; a file anywhere but
-`<exposure>/<system>/<name>.yaml`; a System with no tenant file; a host outside
-the grammar; a host used twice anywhere in the repo; two external routes in one
-System naming the same Service (GKE attaches one Cloud Armor policy to a
-Service); a port that is not an integer. `python3 scripts/check_routes.py
---self-test` first runs the must-fail and must-pass fixtures in
-`tests/check-fixtures/`. The same refusals are made again where the platform
-renders the file, by `charts/route`'s closed schema in `platform-config`.
+## What the cluster does with a file
+
+[`apps/edge-routes.yaml`](https://github.com/platform-factory/platform-config/blob/main/apps/edge-routes.yaml)
+in `platform-config` holds two ApplicationSets, `edge-external` and
+`edge-internal`. Each reads one folder of this repo's `main` and makes one Argo
+CD Application per file, named `edge-<exposure>-<system>-<route>`. The
+Applications run in the Argo CD project `edge`, which may write an HTTPRoute
+and a GCPBackendPolicy and nothing else. Each one renders
+[`charts/route`](https://github.com/platform-factory/platform-config/tree/main/charts/route)
+into the System's namespace, with the route file and the environment's facts
+as its values. The
+ApplicationSet adds `platform.exposure` (from the folder), `platform.system`
+and `platform.route` (from the path) above every value file, so a route file
+cannot set them.
+
+The chart renders an HTTPRoute on the platform's Gateway for that exposure
+(`external` or `internal`, in namespace `edge`), with the hostname
+`<host>.<zone>`. For an external route it also renders a GCPBackendPolicy,
+named after the Service, that attaches the Cloud Armor policy `edge-external`.
+Its closed schema refuses an unknown key at every level, including a top-level
+`exposure`, `system` or `route`. It also refuses to render into a namespace
+other than the System's, or into `edge`. When a file is removed, the
+ApplicationSet deletes its Application, and the Application's finalizer
+removes its HTTPRoute and GCPBackendPolicy.
+
+The cluster is torn down between sessions on purpose, so most of the time
+nothing here is served.
+
+## The pull-request check
+
+`scripts/check_routes.py` runs on every pull request and every push to `main`,
+as the job `route files` in `.github/workflows/check.yml`. It first runs
+`--self-test`: every must-fail fixture in `tests/check-fixtures/` must be
+refused by the rule its `expect` file names, and every must-pass fixture must
+pass. Then it checks the real files and refuses:
+
+- a YAML file anywhere but `<exposure>/<system>/<name>.yaml` (outside
+  `.github/`, `scripts/` and `tests/`), or one ending in `.yml`;
+- a file that is not exactly one YAML mapping;
+- a top-level `exposure`, `system` or `route` key, or any other unknown key;
+- a missing `host`, `service` or `port`;
+- a file name or a host outside the host grammar;
+- a `service` that is not a DNS label, a port that is not an integer from 1 to
+  65535, or a `path` that does not start with `/`;
+- a System with no tenant file;
+- a host used twice anywhere in the repo, in either folder;
+- two external routes in one System naming the same Service (GKE attaches one
+  GCPBackendPolicy to a Service).
+
+`charts/route`'s schema makes the field rules again when the platform renders
+the file. The last three rules compare files or read the `systems` repo, so
+only this check makes them.
+
+To run it offline, from a folder that holds clones of `systems` and
+`edge-config` and with the `pf-try` image built in step 1 of the concept repo's
+[offline checks page](https://github.com/platform-factory/platform-factory-concept/blob/main/docs/TRY-IT.md)
+(this is its step 6):
+
+```sh
+tar -cf - systems edge-config | docker run --rm -i pf-try sh -euc '
+  tar -xf - && cd edge-config
+  python3 scripts/check_routes.py --self-test
+  python3 scripts/check_routes.py --systems ../systems'
+```
+
+On 2026-11-28 it ran 42 fixtures (36 must-fail, each refused by the rule it
+names, and 6 must-pass), then printed `ok   every route file passes`. Without
+Docker, the two `python3` lines run from a clone of this repo with Python 3 and
+PyYAML. This runs the pull-request check only. The cluster's refusals, below,
+need the cluster.
+
+## What is enforced where
+
+- **The approval** for `external/` and `.github/`: GitHub, by the ruleset
+  above. Nothing in the cluster checks that a merged route was approved.
+- **A route file's shape**: this check, on the pull request, and
+  `charts/route`'s schema, when Argo CD renders the file.
+- **A route a team makes itself**, outside this repo: the cluster refuses it,
+  by three gates.
+  - RBAC. A team's identity holds Kubernetes' `admin` role in its namespace,
+    which does not include the Gateway API or GKE kinds, so it cannot create an
+    HTTPRoute or a GCPBackendPolicy.
+  - The tenant's Argo CD project (`charts/system` in `platform-config`). It
+    refuses an Ingress and any Gateway API or GKE networking kind from the
+    service's own repo.
+  - Kyverno, at admission. `deny-edge-objects` refuses an Ingress, the Gateway
+    API kinds and the GKE gateway policy kinds in a tenant namespace, except
+    from the identities the platform's own routes need (the policy file lists
+    them). It refuses a Service of type `LoadBalancer` or `NodePort` from
+    anyone. `require-system-label` refuses a route kind that does not carry
+    its namespace's System label.
+
+  In M3 (claim C-11), 33 attempts on three doors (a team's identity, the
+  operator's own `kubectl`, and a service's repo through Argo CD) were all
+  refused. RBAC and the Argo CD project refused several of them before the
+  Kyverno policy ran; the build log has the table of who refused what.
+
+## What is not enforced
+
+- **Separated duties.** One person holds every role: the same person writes
+  every pull request and is the only member of `security`. M3 showed that
+  GitHub enforces a path-scoped rule, not that a second person reads the
+  change. The owner can also lift the rule: the flip in edge-config#7 merged
+  on 2026-11-03 after the owner lifted it for ten seconds, and the build log
+  lists that merge as slipped.
+- **The meaning of a folder.** The mapping from a route's folder to its
+  exposure (`apps/edge-routes.yaml`), the route chart and the Kyverno policies
+  all live in `platform-config`, whose ruleset requires no approval and no
+  passing check. A change there can change what `external/` means with no
+  security review.
+
+## What broke
+
+The M3 build log,
+[`docs/build-log/m3-approval-boundary.md`](https://github.com/platform-factory/platform-factory-concept/blob/main/docs/build-log/m3-approval-boundary.md),
+records every case run against this repo and what broke. The finding that
+changed this repo's rule is edge-config#19: a pull request that edited the
+check's own workflow passed the required check with a route the check refuses.
+It was not merged, and since 2026-11-11 a change under `.github/` needs
+`security`'s approval.
 
 ## Part of the Platform Factory
 
-This repo is one of seven that make up the reference implementation of the
-**Platform Factory** pattern. The design seed — pattern docs, ADRs, and the
-build plan — lives at [https://github.com/platform-factory/platform-factory-concept](https://github.com/platform-factory/platform-factory-concept).
+This repo is one of the 14 repositories in the
+[platform-factory](https://github.com/platform-factory) organisation. The
+design — pattern docs, ADRs, the build plan and the build logs — lives at
+[https://github.com/platform-factory/platform-factory-concept](https://github.com/platform-factory/platform-factory-concept).
 
 Platform Factory was designed and written by **Ronak Patel**
 ([thecloudgeek LLC](https://github.com/thecloudgeek)). Licensed Apache-2.0 —
 the attribution to keep is in [NOTICE](NOTICE), and
 [CITATION.cff](CITATION.cff) says how to cite it.
 
-This repo is built out in **M3** (M3a: the tree and the check).
-
 ## Status
 
-**Status:** M3a in progress, following the pre-registered build plan in the design seed repo.
+**Status, 2026-11-28:** built in M3 (*Approval boundary*), which closed on
+2026-11-03. The `.github/` pattern was added after the close, on 2026-11-11.
+The route tree and the check have not changed since the flip merged on
+2026-11-03. This page was rewritten on 2026-11-28; the earlier text, written
+while M3a was in progress, is in git history.
