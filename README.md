@@ -88,13 +88,15 @@ other than the System's, or into `edge`. When a file is removed, the
 ApplicationSet deletes its Application, and the Application's finalizer
 removes its HTTPRoute and GCPBackendPolicy.
 
-The cluster is torn down between sessions on purpose, so most of the time
-nothing here is served.
+The cluster is torn down between sessions on purpose, so nothing here is
+served while it is down.
 
 ## The pull-request check
 
 `scripts/check_routes.py` runs on every pull request and every push to `main`,
-as the job `route files` in `.github/workflows/check.yml`. It first runs
+as the job `route files` in `.github/workflows/check.yml`. The comments at
+the top of that workflow and the script's docstring still say the check is
+advisory. It has been a required check since 2026-10-29. It first runs
 `--self-test`: every must-fail fixture in `tests/check-fixtures/` must be
 refused by the rule its `expect` file names, and every must-pass fixture must
 pass. Then it checks the real files and refuses:
@@ -130,8 +132,9 @@ tar -cf - systems edge-config | docker run --rm -i pf-try sh -euc '
 
 On 2026-11-28 it ran 42 fixtures (36 must-fail, each refused by the rule it
 names, and 6 must-pass), then printed `ok   every route file passes`. Without
-Docker, the two `python3` lines run from a clone of this repo with Python 3 and
-PyYAML. This runs the pull-request check only. The cluster's refusals, below,
+Docker, run the same two `python3` lines from a clone of this repo that has a
+clone of `systems` beside it, with Python 3 and PyYAML installed. This runs the
+pull-request check only. The cluster's refusals, below,
 need the cluster.
 
 ## What is enforced where
