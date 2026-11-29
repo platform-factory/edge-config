@@ -16,8 +16,8 @@ case ADR-0002's folder-to-field check used to catch, and is refused now
 because the platform writes `exposure` from the folder and the file may not
 (ADR-0021 §2).
 
-This check is advisory until it has failed once and passed once on a real pull
-request; then it becomes a required status check (ADR-0019 §4, ADR-0021 §10).
+This check has been a required status check since 2026-10-29, after it had
+failed once and passed once on a real pull request (ADR-0019 §4, ADR-0021 §10).
 
 The rules, each with the id it reports
 --------------------------------------
