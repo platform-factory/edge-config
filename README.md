@@ -94,9 +94,10 @@ served while it is down.
 ## The pull-request check
 
 `scripts/check_routes.py` runs on every pull request and every push to `main`,
-as the job `route files` in `.github/workflows/check.yml`. The comments at
-the top of that workflow and the script's docstring still say the check is
-advisory. It has been a required check since 2026-10-29. It first runs
+as the job `route files` in `.github/workflows/check.yml`. It has been a
+required check since 2026-10-29. The comment at the top of that workflow
+still says the check is advisory ("What is not enforced" says why it
+stays). It first runs
 `--self-test`: every must-fail fixture in `tests/check-fixtures/` must be
 refused by the rule its `expect` file names, and every must-pass fixture must
 pass. Then it checks the real files and refuses:
@@ -171,6 +172,12 @@ need the cluster.
   change. The owner can also lift the rule: the flip in edge-config#7 merged
   on 2026-11-03 after the owner lifted it for ten seconds, and the build log
   lists that merge as slipped.
+  One consequence: a pull request that person writes under `external/**` or
+  `.github/**` cannot merge unless the owner lifts the rule, because GitHub
+  does not let an author approve their own pull request. So two comments
+  there stay out of date, the top of `.github/workflows/check.yml` and the
+  comment in `external/svc-hello/hello-internal.yaml`: the rule is not lifted
+  for a comment.
 - **The meaning of a folder.** The mapping from a route's folder to its
   exposure (`apps/edge-routes.yaml`), the route chart and the Kyverno policies
   all live in `platform-config`, whose ruleset requires no approval and no
