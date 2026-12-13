@@ -1,5 +1,7 @@
 # Review a development route
 
+Use this page for the offline route preview. For the separate development HTTPS and JWT experiment, see [private Envoy](private/). The shared development cluster used a standalone proxy with a test certificate. The [kgateway controller](private/kind.md) ran in a disposable local cluster. Both tests kept public access closed.
+
 Hello World stays private. This offline tool checks the [Orders request](dev/hello-world.json)
 and prints a JSON report. It has no network or deployment step. The default report
 contains zero routes. The public route stays blocked in every mode.
@@ -37,5 +39,4 @@ JSON keeps the request outside the legacy YAML route workflow. Its
   on a supported load balancer with no direct bypass. Demonstrate rejection of
   missing and invalid tokens and verify WAF enforcement before publishing DNS.
 
-The request records requirements only. This directory creates no Gateway,
-listener, DNS record, certificate, policy or Argo CD Application.
+The request records requirements only. The preview command creates no Gateway, listener, DNS record, certificate, policy or Argo CD Application.

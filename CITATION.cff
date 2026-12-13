@@ -2,14 +2,14 @@ cff-version: 1.2.0
 message: "If you use or build on this work, please cite it as below."
 type: software
 title: "Platform Factory: edge-config"
-abstract: "Every route the Platform Factory reference implementation serves, internal or external, one file per route, with the approval boundary carried by the repo layout."
+abstract: "Private development routing experiments and the earlier single-cluster route definitions. The latter select a gateway by folder."
 authors:
   - family-names: Patel
     given-names: Ronak
     affiliation: thecloudgeek LLC
     orcid: "https://orcid.org/0009-0002-3753-2193"
 repository-code: "https://github.com/platform-factory/edge-config"
-url: "https://github.com/platform-factory/platform-factory-concept"
+url: "https://github.com/platform-factory/platform-factory"
 license: Apache-2.0
 keywords:
   - Platform Factory
