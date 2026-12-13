@@ -1,27 +1,23 @@
 # edge-config
 
-Every route the platform serves, internal or external, is a file in this repo.
-The folder a route file sits in says how exposed the route is, and it also
-decides who must approve the change: the repo boundary is the approval boundary
-([ADR-0001](https://github.com/platform-factory/platform-factory-concept/blob/main/docs/adr/0001-repo-boundary-is-approval-boundary.md)),
-and every route is in one place so that the boundary can be reviewed
-([ADR-0002](https://github.com/platform-factory/platform-factory-concept/blob/main/docs/adr/0002-all-routes-in-edge-config.md)).
-The DNS zones and the Cloud Armor policy (the WAF) are not here: they are
-Terraform in `platform-bootstrap`'s `layers/1-network`
-([ADR-0021 §5–§7](https://github.com/platform-factory/platform-factory-concept/blob/main/docs/adr/0021-the-approval-boundary-on-the-config-connector-engine.md)).
+The [development preview](fleet/) renders a proposed internal route. The [private test](fleet/private/) used standalone Envoy with synthetic credentials. It forwarded an authenticated `GET /` to the private Hello World service in Orders without public DNS or a load balancer. The [operator removed the proxy](https://github.com/platform-factory/platform-factory/blob/main/docs/build-log/development-pilot.md#private-traffic) and test certificate afterwards. The [kgateway trial](fleet/private/kind.md) used a disposable local cluster and a synthetic backend. The [development test](fleet/private/README.md#why-the-controller-stays-offline) kept that controller off shared GKE.
 
-Project words on this page (M3, claim numbers such as C-09) are defined in the
-concept repo's
-[glossary](https://github.com/platform-factory/platform-factory-concept/blob/main/docs/GLOSSARY.md).
+[Which controls apply to a workload?](https://github.com/platform-factory/platform-factory/blob/main/docs/security.md)
+
+<details>
+<summary>Historical reference · route configuration</summary>
+
+## Earlier single-cluster routes
+
+Each route lives in one file. Its folder selects the gateway. Routes under `internal/` use the internal gateway. Routes under `external/` use the public gateway and require security approval under the current GitHub rules.
+
+For example, [hello-internal.yaml](external/svc-hello/hello-internal.yaml) defines an external route despite its name. The [pull request that moved it](https://github.com/platform-factory/edge-config/pull/7) merged without approval while the owner temporarily lifted the rule. The [ruleset history](https://github.com/platform-factory/.github/blob/main/rulesets/README.md) records the change.
+
+[platform-bootstrap](https://github.com/platform-factory/platform-bootstrap/tree/main/layers/1-network) defines the DNS zones and Cloud Armor policy. The [route chart](https://github.com/platform-factory/platform-config/tree/main/charts/route) maps each file to Kubernetes resources.
 
 ## The rule
 
-A pull request that changes anything under `external/` or `.github/` cannot
-merge into `main` without one approval from the `security` team. Every pull
-request also needs the status check `route files` to pass. Both are rules of
-this repo's ruleset `main-protection`, which also refuses a force push to
-`main` and its deletion (read with
-`gh api repos/platform-factory/edge-config/rules/branches/main`, 2026-11-28).
+The `main-protection` ruleset requires a passing `route files` check on every pull request. Changes under `external/` or `.github/` also need one approval from the `security` team. The ruleset blocks force pushes and deletion of `main`.
 
 `.github/` is on the list because a pull request that edits the workflow can
 make its own required check pass (edge-config#19, in M3). That pattern was
@@ -53,7 +49,7 @@ The file has four fields: `host`, a label (`^[a-z][a-z0-9-]{0,30}[a-z0-9]$`),
 65535, and optionally `path`, a prefix (default `/`). There is **no `exposure`
 field**: the folder is the only thing that says how exposed a route is, and the
 platform reads it
-([ADR-0021 §2](https://github.com/platform-factory/platform-factory-concept/blob/main/docs/adr/0021-the-approval-boundary-on-the-config-connector-engine.md)).
+([ADR-0021 §2](https://github.com/platform-factory/platform-factory/blob/main/docs/adr/0021-the-approval-boundary-on-the-config-connector-engine.md)).
 The hostname is `<host>.ref.thecloudgeek.io` for an external route and
 `<host>.internal.ref.thecloudgeek.io` for an internal one. A route changes no
 DNS: each zone has one wildcard record.
@@ -120,8 +116,8 @@ the file. The last three rules compare files or read the `systems` repo, so
 only this check makes them.
 
 To run it offline, from a folder that holds clones of `systems` and
-`edge-config` and with the `pf-try` image built in step 1 of the concept repo's
-[offline checks page](https://github.com/platform-factory/platform-factory-concept/blob/main/docs/TRY-IT.md)
+`edge-config` and with the `pf-try` image built in step 1 of the project’s
+[offline checks page](https://github.com/platform-factory/platform-factory/blob/main/docs/TRY-IT.md)
 (this is its step 6):
 
 ```sh
@@ -187,24 +183,16 @@ need the cluster.
 ## What broke
 
 The M3 build log,
-[`docs/build-log/m3-approval-boundary.md`](https://github.com/platform-factory/platform-factory-concept/blob/main/docs/build-log/m3-approval-boundary.md),
+[`docs/build-log/m3-approval-boundary.md`](https://github.com/platform-factory/platform-factory/blob/main/docs/build-log/m3-approval-boundary.md),
 records every case run against this repo and what broke. The finding that
 changed this repo's rule is edge-config#19: a pull request that edited the
 check's own workflow passed the required check with a route the check refuses.
 It was not merged, and since 2026-11-11 a change under `.github/` needs
 `security`'s approval.
 
-## Part of the Platform Factory
+## About Platform Factory
 
-This repo is one of the 14 repositories in the
-[platform-factory](https://github.com/platform-factory) organisation. The
-design — pattern docs, ADRs, the build plan and the build logs — lives at
-[https://github.com/platform-factory/platform-factory-concept](https://github.com/platform-factory/platform-factory-concept).
-
-Platform Factory was designed and written by **Ronak Patel**
-([thecloudgeek LLC](https://github.com/thecloudgeek)). Licensed Apache-2.0 —
-the attribution to keep is in [NOTICE](NOTICE), and
-[CITATION.cff](CITATION.cff) says how to cite it.
+[Platform Factory](https://github.com/platform-factory/platform-factory) · [How it was built](https://github.com/platform-factory/platform-factory/blob/main/docs/archive/README.md#how-this-was-built) · [Apache 2.0](LICENSE) · [Attribution](NOTICE) · [Citation](CITATION.cff)
 
 ## Status
 
@@ -213,3 +201,5 @@ the attribution to keep is in [NOTICE](NOTICE), and
 The route tree and the check have not changed since the flip merged on
 2026-11-03. This page was rewritten on 2026-11-28; the earlier text, written
 while M3a was in progress, is in git history.
+
+</details>
