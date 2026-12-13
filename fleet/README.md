@@ -23,7 +23,7 @@ The only accepted names are `hello-world.internal.dev.example.invalid` and
 `hello-world.dev.example.invalid`. Both are placeholders. Changing a hostname,
 weakening public requirements or adding a backend override fails validation.
 JSON keeps the request outside the legacy YAML route workflow. Its
-`route files` check runs these tests alongside the original route checks.
+`route files` check covers the original routes. Run the development tests separately.
 
 ## Before enabling traffic
 
