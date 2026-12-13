@@ -10,6 +10,8 @@ The [kgateway 2.5.2 command](https://github.com/kgateway-dev/kgateway/blob/v2.5.
 
 [check_kgateway.py](check_kgateway.py) renders and inspects the two pinned OCI charts locally. It checks [private Gateway parameters, an HTTPS Gateway and JWT policy](kgateway.tpl) and the preview route against the kgateway and Gateway API 1.6.0 schemas. It reports the permissions conflict. There is no controller install action. Schema checks do not execute admission rules or prove reconciliation. Keep GKE-managed Gateway API CRDs intact.
 
+For a live controller test, [run kgateway in an isolated local kind cluster](kind.md). The test uses a synthetic Orders endpoint and removes the cluster after the checks.
+
 ## Validate locally
 
 Use Python 3.11+, PyYAML, cryptography, PyJWT, jsonschema, Helm 3 and curl. Set `HELM` to an absolute Helm executable path if needed. Run from the repository root.
