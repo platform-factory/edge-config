@@ -54,3 +54,8 @@ jobs:
 
       - name: Check the route files
         run: python3 scripts/check_routes.py --systems ../systems
+
+      - name: Verify development route requests stay private
+        run: |
+          python3 -B -m unittest discover -s fleet/tests
+          python3 -B fleet/review.py

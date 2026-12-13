@@ -1,0 +1,57 @@
+{
+  "mode": "review-only",
+  "public": {
+    "status": "blocked",
+    "hostname": "hello-world.dev.example.invalid",
+    "required": {
+      "jwt": "required",
+      "tls": "required",
+      "waf": "cloud-armor"
+    }
+  },
+  "internal": {
+    "status": "preview",
+    "hostname": "hello-world.internal.dev.example.invalid"
+  },
+  "routes": [
+    {
+      "apiVersion": "gateway.networking.k8s.io/v1",
+      "kind": "HTTPRoute",
+      "metadata": {
+        "name": "hello-world-internal",
+        "namespace": "orders"
+      },
+      "spec": {
+        "parentRefs": [
+          {
+            "name": "kgateway-internal",
+            "namespace": "edge",
+            "sectionName": "https"
+          }
+        ],
+        "hostnames": [
+          "hello-world.internal.dev.example.invalid"
+        ],
+        "rules": [
+          {
+            "matches": [
+              {
+                "method": "GET",
+                "path": {
+                  "type": "Exact",
+                  "value": "/"
+                }
+              }
+            ],
+            "backendRefs": [
+              {
+                "name": "hello-world",
+                "port": 80
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}
