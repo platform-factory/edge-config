@@ -1,0 +1,9 @@
+{
+  "internalHostname": "hello-world.internal.dev.example.invalid",
+  "publicHostname": "hello-world.dev.example.invalid",
+  "publicRequirements": {
+    "jwt": "required",
+    "tls": "required",
+    "waf": "cloud-armor"
+  }
+}
