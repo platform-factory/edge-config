@@ -268,6 +268,13 @@ def token(signer, **claims):
     return jwt.encode(payload, signer, algorithm="RS256", headers={"kid": "development"})
 
 
+def client_tls(certificate_path):
+    tls = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    tls.minimum_version = ssl.TLSVersion.TLSv1_2
+    tls.load_verify_locations(cafile=str(certificate_path))
+    return tls
+
+
 def request(tls, port, method, path, bearer):
     auth = "Authorization: Bearer " + bearer + "\r\n" if bearer else ""
     message = f"{method} {path} HTTP/1.1\r\nHost: {HOST}\r\n{auth}Connection: close\r\n\r\n"
@@ -289,7 +296,7 @@ def smoke(ctx, state, signer, instance, allow):
         "unexpected service",
     )
     kube(ctx, "-n", "edge", "rollout", "status", "deployment/" + NAME, "--timeout=180s")
-    tls = ssl.create_default_context(cafile=str(state / "tls.crt"))
+    tls = client_tls(state / "tls.crt")
     proc = subprocess.Popen(
         [
             "kubectl",

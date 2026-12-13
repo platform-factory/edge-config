@@ -4,6 +4,7 @@ import io
 import json
 import os
 from pathlib import Path
+import ssl
 import subprocess
 import tarfile
 import tempfile
@@ -22,6 +23,16 @@ class PrivateEdge(unittest.TestCase):
         cls.jwks = g.public_keys(cls.key)
         cls.docs = g.render(cls.jwks)
         cls.config = yaml.safe_load(cls.docs["private-envoy/ConfigMap"]["data"]["envoy.yaml"])
+
+    def test_smoke_client_tls(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cert = Path(tmp) / "tls.crt"
+            cert.write_bytes(g.certificate(self.key))
+            tls = g.client_tls(cert)
+        self.assertGreaterEqual(tls.minimum_version, ssl.TLSVersion.TLSv1_2)
+        self.assertTrue(tls.check_hostname)
+        self.assertEqual(tls.verify_mode, ssl.CERT_REQUIRED)
+        self.assertEqual(tls.cert_store_stats()["x509"], 1)
 
     def test_only_private_objects(self):
         self.assertEqual(
