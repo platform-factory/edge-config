@@ -46,6 +46,13 @@ jobs:
           ref: main
           path: systems
 
+      # The approved domains, which own the current routes.
+      - uses: actions/checkout@v4
+        with:
+          repository: platform-factory/platform-domains
+          ref: main
+          path: platform-domains
+
       # A check that has never been seen to fail is not evidence
       # (ADR-0019 §4): every known-bad fixture must be refused, by the rule it
       # names, before this job's green result on the repo means anything.
@@ -53,4 +60,4 @@ jobs:
         run: python3 scripts/check_routes.py --self-test
 
       - name: Check the route files
-        run: python3 scripts/check_routes.py --systems ../systems
+        run: python3 scripts/check_routes.py --systems ../systems --domains ../platform-domains

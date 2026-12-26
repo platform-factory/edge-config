@@ -1,5 +1,27 @@
 # edge-config
 
+This repository decides which services have a public web address. Only production can be public. Development and staging have no public entry point.
+
+## Give a service a public address
+
+Add one file, `external/<domain>/<name>.yaml`. The folder is the approved domain that owns the service. This is [Hello World's](external/orders/hello-world.yaml):
+
+```yaml
+host: hello-world
+service: hello-world
+port: 80
+```
+
+After the merge, Argo CD in the production cluster publishes it at `https://<host>.ref.thecloudgeek.io`. Every address uses HTTPS and the web firewall, and a route file cannot turn either off. The service must answer `GET /healthz`. Remove the file to take the address down.
+
+`port` is the Service's port. An optional `path` limits the route to one path prefix. A folder that is not an [approved domain](https://github.com/platform-factory/platform-domains/tree/main/domains) fails the pull request check, and the cluster ignores it.
+
+The [route chart](https://github.com/platform-factory/platform-config/tree/main/fleet/route) turns the file into Kubernetes resources. [platform-management](https://github.com/platform-factory/platform-management#public-web-addresses) creates the address, certificate and firewall. No live cluster has served an address this way yet.
+
+**Approval is off for now.** Changes under `external/` and `.github/` normally need the `security` team's approval. It was switched off on 26 December 2026 because that team has one member, who cannot approve their own pull request. Until it is back on, anyone who can merge here can make a production service public. Switch it on when a second person joins, using the [last recorded rule](https://github.com/platform-factory/.github/blob/main/rulesets/edge-config/20261111T215153Z-10-after-workflow-reviewers.json).
+
+## Earlier tests
+
 The [development preview](fleet/) renders a proposed internal route. The [private test](fleet/private/) used standalone Envoy with synthetic credentials. It forwarded an authenticated `GET /` to the private Hello World service in Orders without public DNS or a load balancer. The [operator removed the proxy](https://github.com/platform-factory/platform-factory/blob/main/docs/build-log/development-pilot.md#private-traffic) and test certificate afterwards. The [kgateway trial](fleet/private/kind.md) used a disposable local cluster and a synthetic backend. The [development test](fleet/private/README.md#why-the-controller-stays-offline) kept that controller off shared GKE.
 
 [Which controls apply to a workload?](https://github.com/platform-factory/platform-factory/blob/main/docs/security.md)
@@ -9,7 +31,7 @@ The [development preview](fleet/) renders a proposed internal route. The [privat
 
 ## Earlier single-cluster routes
 
-Each route lives in one file. Its folder selects the gateway. Routes under `internal/` use the internal gateway. Routes under `external/` use the public gateway and require security approval under the current GitHub rules.
+Each route lives in one file. Its folder selects the gateway. Routes under `internal/` use the internal gateway. Routes under `external/` use the public gateway and required security approval.
 
 For example, [hello-internal.yaml](external/svc-hello/hello-internal.yaml) defines an external route despite its name. The [pull request that moved it](https://github.com/platform-factory/edge-config/pull/7) merged without approval while the owner temporarily lifted the rule. The [ruleset history](https://github.com/platform-factory/.github/blob/main/rulesets/README.md) records the change.
 
@@ -17,7 +39,7 @@ For example, [hello-internal.yaml](external/svc-hello/hello-internal.yaml) defin
 
 ## The rule
 
-The `main-protection` ruleset requires a passing `route files` check on every pull request. Changes under `external/` or `.github/` also need one approval from the `security` team. The ruleset blocks force pushes and deletion of `main`.
+The `main-protection` ruleset requires a passing `route files` check on every pull request. Changes under `external/` or `.github/` also needed one approval from the `security` team until 26 December 2026. The ruleset blocks force pushes and deletion of `main`.
 
 `.github/` is on the list because a pull request that edits the workflow can
 make its own required check pass (edge-config#19, in M3). That pattern was
@@ -30,7 +52,7 @@ code-owner review, so CODEOWNERS is not what blocks a merge.
 A route is one file, `<exposure>/<system>/<route>.yaml`, with `<exposure>` either
 `external` or `internal`, and `<system>` a System with a tenant file in
 [`systems`](https://github.com/platform-factory/systems) `tenants/`. Today the
-tree holds one route:
+tree held one route:
 
 ```
 external/
@@ -106,7 +128,7 @@ pass. Then it checks the real files and refuses:
 - a file name or a host outside the host grammar;
 - a `service` that is not a DNS label, a port that is not an integer from 1 to
   65535, or a `path` that does not start with `/`;
-- a System with no tenant file;
+- a folder that names neither an approved domain nor an earlier System;
 - a host used twice anywhere in the repo, in either folder;
 - two external routes in one System naming the same Service (GKE attaches one
   GCPBackendPolicy to a Service).
@@ -115,22 +137,22 @@ pass. Then it checks the real files and refuses:
 the file. The last three rules compare files or read the `systems` repo, so
 only this check makes them.
 
-To run it offline, from a folder that holds clones of `systems` and
-`edge-config` and with the `pf-try` image built in step 1 of the project’s
+To run it offline, from a folder that holds clones of `systems`,
+`platform-domains` and `edge-config`, and with the `pf-try` image built in step 1 of the project’s
 [offline checks page](https://github.com/platform-factory/platform-factory/blob/main/docs/TRY-IT.md)
 (this is its step 6):
 
 ```sh
-tar -cf - systems edge-config | docker run --rm -i pf-try sh -euc '
+tar -cf - systems platform-domains edge-config | docker run --rm -i pf-try sh -euc '
   tar -xf - && cd edge-config
   python3 scripts/check_routes.py --self-test
-  python3 scripts/check_routes.py --systems ../systems'
+  python3 scripts/check_routes.py --systems ../systems --domains ../platform-domains'
 ```
 
 On 2026-11-28 it ran 42 fixtures (36 must-fail, each refused by the rule it
 names, and 6 must-pass), then printed `ok   every route file passes`. Without
 Docker, run the same two `python3` lines from a clone of this repo that has a
-clone of `systems` beside it, with Python 3 and PyYAML installed. This runs the
+clone of `systems` and `platform-domains` beside it, with Python 3 and PyYAML installed. This runs the
 pull-request check only. The cluster's refusals, below,
 need the cluster.
 

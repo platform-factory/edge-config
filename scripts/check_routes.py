@@ -35,8 +35,8 @@ The rules, each with the id it reports
   [name]         the file's name (without .yaml) follows the host grammar,
                  because it becomes part of an Application and an HTTPRoute
                  name.
-  [system]       the folder names a System in platform-factory/systems'
-                 tenants/.
+  [system]       the folder names a domain in platform-factory/platform-domains,
+                 or an earlier System in platform-factory/systems' tenants/.
   [host]         host matches ^[a-z][a-z0-9-]{0,30}[a-z0-9]$.
   [service]      service is a DNS label.
   [port]         port is an integer from 1 to 65535 (not 80.5, not "80").
@@ -48,7 +48,8 @@ The rules, each with the id it reports
 
 How to run it
 -------------
-  python3 scripts/check_routes.py --systems ../systems   # check this repo
+  python3 scripts/check_routes.py --systems ../systems \
+    --domains ../platform-domains                        # check this repo
   python3 scripts/check_routes.py --self-test            # run the fixtures in
                                                          # tests/check-fixtures/
 """
@@ -80,10 +81,15 @@ def tenant_names(systems):
     return {p.stem for p in (systems / "tenants").glob("*.yaml")}
 
 
+def domain_names(platform_domains):
+    """The domain names in a checkout of platform-factory/platform-domains."""
+    return {p.parent.name for p in (platform_domains / "domains").glob("*/domain.yaml")}
+
+
 def check_repo(repo, tenants):
     """Check one checkout. Returns a list of (rule, message); empty means it passes.
 
-    `tenants` is the set of System names that have a tenant file.
+    `tenants` is the set of registered domains and earlier System names.
     """
     problems = []
     routes = []  # (exposure, system, name, parsed mapping)
@@ -108,7 +114,7 @@ def check_repo(repo, tenants):
         if not HOST_PATTERN.match(name):
             problems.append(("name", f"{where}: the file name {name!r} must follow the host grammar ^[a-z][a-z0-9-]{{0,30}}[a-z0-9]$"))
         if system not in tenants:
-            problems.append(("system", f"{where}: {system!r} has no tenant file in platform-factory/systems tenants/"))
+            problems.append(("system", f"{where}: {system!r} is not a domain in platform-factory/platform-domains or a System in platform-factory/systems"))
         if mapping is not None:
             problems += check_route(mapping, where)
             routes.append((exposure, system, name, mapping, where))
@@ -195,9 +201,9 @@ def self_test():
     A check that has never been seen to fail is not evidence (ADR-0019 §4), so
     every must-fail fixture has to be refused, and by the rule its `expect`
     file names. The must-pass fixtures prove the rules do not refuse
-    everything. All use the System names in tests/check-fixtures/tenants/.
+    everything. All use the names in tests/check-fixtures/tenants/ and domains/.
     """
-    tenants = tenant_names(FIXTURES)
+    tenants = tenant_names(FIXTURES) | domain_names(FIXTURES)
     all_ok = True
     for kind in ("must-fail", "must-pass"):
         cases = sorted(p for p in (FIXTURES / kind).iterdir() if p.is_dir())
@@ -226,15 +232,16 @@ def self_test():
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--systems", type=pathlib.Path, help="a checkout of platform-factory/systems")
+    parser.add_argument("--domains", type=pathlib.Path, help="a checkout of platform-factory/platform-domains")
     parser.add_argument("--self-test", action="store_true", help="run the fixtures instead of checking the repo")
     args = parser.parse_args()
 
     if args.self_test:
         sys.exit(0 if self_test() else 1)
-    if args.systems is None:
-        parser.error("--systems is required unless --self-test is given")
+    if args.systems is None or args.domains is None:
+        parser.error("--systems and --domains are required unless --self-test is given")
 
-    problems = check_repo(REPO_ROOT, tenant_names(args.systems))
+    problems = check_repo(REPO_ROOT, tenant_names(args.systems) | domain_names(args.domains))
     for rule, message in problems:
         # GitHub shows ::error lines as annotations on the pull request.
         print(f"::error::[{rule}] {message}")
