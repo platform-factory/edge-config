@@ -1,0 +1,5 @@
+# Production Hello World: https://hello-world.ref.thecloudgeek.io
+# The folder name is the domain that owns the service.
+host: hello-world
+service: hello-world
+port: 80
