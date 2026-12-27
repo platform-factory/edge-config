@@ -4,7 +4,7 @@ This repository decides which services have a public web address. Only productio
 
 ## Give a service a public address
 
-Add one file, `external/<domain>/<name>.yaml`. The folder is the approved domain that owns the service. This is [Hello World's](external/orders/hello-world.yaml):
+Add one file, `external/<domain>/<name>.yaml`. The folder is the approved domain that owns the service. This is the file Hello World used, `external/orders/hello-world.yaml`:
 
 ```yaml
 host: hello-world
@@ -16,7 +16,9 @@ After the merge, Argo CD in the production cluster publishes it at `https://<hos
 
 `port` is the Service's port. An optional `path` limits the route to one path prefix. A folder that is not an [approved domain](https://github.com/platform-factory/platform-domains/tree/main/domains) fails the pull request check, and the cluster ignores it.
 
-The [route chart](https://github.com/platform-factory/platform-config/tree/main/fleet/route) turns the file into Kubernetes resources. [platform-management](https://github.com/platform-factory/platform-management#public-web-addresses) creates the address, certificate and firewall. No live cluster has served an address this way yet.
+The [route chart](https://github.com/platform-factory/platform-config/tree/main/fleet/route) turns the file into Kubernetes resources. [platform-management](https://github.com/platform-factory/platform-management#public-web-addresses) creates the address, certificate and firewall. Hello World was served this way on 26 and 27 December 2026.
+
+**Nothing is public right now.** Hello World's file was removed on 27 December 2026 because the service has not had a security test. It still runs inside the cluster. To bring it back, revert that commit.
 
 **Approval is off for now.** Changes under `external/` and `.github/` normally need the `security` team's approval. It was switched off on 26 December 2026 because that team has one member, who cannot approve their own pull request. Until it is back on, anyone who can merge here can make a production service public. Switch it on when a second person joins, using the [last recorded rule](https://github.com/platform-factory/.github/blob/main/rulesets/edge-config/20261111T215153Z-10-after-workflow-reviewers.json).
 
