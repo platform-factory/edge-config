@@ -2,16 +2,18 @@
 
 This repository decides which services have a public web address. Only production can be public. Development and staging have no public entry point.
 
+**Do not add a file under `external/` yet.** Nothing is published right now. Hello World came back for a few minutes on 28 December 2026 (UTC) and was taken down again: the web firewall mistakes Cloudflare's sign-in cookie for an attack, so people who sign in get `403 Forbidden`. The firewall rule must be fixed first.
+
 Two protections stand in front of every address, and a route file cannot turn either off:
 
 1. Cloudflare asks every visitor to sign in. The rule admits only members of this project's Cloudflare account.
 2. The gateway accepts only connections that carry Cloudflare's client certificate, so nobody can go around the sign-in page.
 
-Both were tested on 28 December 2026 (UTC) before Hello World came back. Keep them on: Hello World has not had a security test. [ADR-0029](https://github.com/platform-factory/platform-factory/blob/main/docs/adr/0029-cloudflare-in-front-of-production.md) explains the design.
+Both were tested on 28 December 2026 (UTC), with nothing published and with Hello World behind them. Keep them on: Hello World has not had a security test. [ADR-0029](https://github.com/platform-factory/platform-factory/blob/main/docs/adr/0029-cloudflare-in-front-of-production.md) explains the design.
 
 ## Give a service a public address
 
-Add one file, `external/<domain>/<name>.yaml`. The folder is the approved domain that owns the service. This is Hello World's, [`external/orders/hello-world.yaml`](external/orders/hello-world.yaml):
+Add one file, `external/<domain>/<name>.yaml`. The folder is the approved domain that owns the service. This is the file Hello World used, `external/orders/hello-world.yaml`:
 
 ```yaml
 host: hello-world
