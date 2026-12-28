@@ -1,0 +1,5 @@
+# Production Hello World: https://hello-world.juniperbaylabs.com (sign-in required)
+# The folder name is the domain that owns the service.
+host: hello-world
+service: hello-world
+port: 80
