@@ -2,14 +2,16 @@
 
 This repository decides which services have a public web address. Only production can be public. Development and staging have no public entry point.
 
-**Do not add or restore a file under `external/` yet.** Nothing is public right now. Hello World's file was removed on 27 December 2026 because the service has not had a security test. It still runs inside the cluster. Merging a route file, or reverting that removal, publishes the service through the public gateway. Two protections must be in place and tested first:
+Two protections stand in front of every address, and a route file cannot turn either off:
 
-1. The gateway accepts connections only from Cloudflare.
-2. Cloudflare asks every visitor to sign in.
+1. Cloudflare asks every visitor to sign in. The rule admits only members of this project's Cloudflare account.
+2. The gateway accepts only connections that carry Cloudflare's client certificate, so nobody can go around the sign-in page.
+
+Both were tested on 28 December 2026 (UTC) before Hello World came back. Keep them on: Hello World has not had a security test. [ADR-0029](https://github.com/platform-factory/platform-factory/blob/main/docs/adr/0029-cloudflare-in-front-of-production.md) explains the design.
 
 ## Give a service a public address
 
-Add one file, `external/<domain>/<name>.yaml`. The folder is the approved domain that owns the service. This is the file Hello World used, `external/orders/hello-world.yaml`:
+Add one file, `external/<domain>/<name>.yaml`. The folder is the approved domain that owns the service. This is Hello World's, [`external/orders/hello-world.yaml`](external/orders/hello-world.yaml):
 
 ```yaml
 host: hello-world
@@ -17,13 +19,13 @@ service: hello-world
 port: 80
 ```
 
-After the merge, Argo CD in the production cluster publishes it at `https://<host>.ref.thecloudgeek.io`. Every address uses HTTPS and the web firewall, and a route file cannot turn either off. The service must answer `GET /healthz`. Remove the file to take the address down.
+After the merge, Argo CD in the production cluster publishes it at `https://<host>.juniperbaylabs.com`. Juniper Bay Labs is a made-up company. Every address uses HTTPS and the web firewall, and a route file cannot turn either off. The service must answer `GET /healthz`. Remove the file to take the address down.
 
 `port` is the Service's port. An optional `path` limits the route to one path prefix. A folder that is not an [approved domain](https://github.com/platform-factory/platform-domains/tree/main/domains) fails the pull request check, and the cluster ignores it.
 
-The [route chart](https://github.com/platform-factory/platform-config/tree/main/fleet/route) turns the file into Kubernetes resources. [platform-management](https://github.com/platform-factory/platform-management#public-web-addresses) creates the address, certificate and firewall. Hello World was served this way on 26 and 27 December 2026.
+The [route chart](https://github.com/platform-factory/platform-config/tree/main/fleet/route) turns the file into Kubernetes resources. [platform-management](https://github.com/platform-factory/platform-management#public-web-addresses) creates the address, certificate and firewall. The Cloudflare settings are made by hand and are not in Git.
 
-**Approval is off for now.** Changes under `external/` and `.github/` normally need the `security` team's approval. It was switched off on 26 December 2026 because that team has one member, who cannot approve their own pull request. Until it is back on, anyone who can merge here can make a production service public. Switch it on when a second person joins, using the [last recorded rule](https://github.com/platform-factory/.github/blob/main/rulesets/edge-config/20261111T215153Z-10-after-workflow-reviewers.json).
+**Approval is off for now.** Changes under `external/` and `.github/` normally need the `security` team's approval. It was switched off on 26 December 2026 because that team has one member, who cannot approve their own pull request. Until it is back on, anyone who can merge here can put a production service behind the sign-in page without a second person's approval. Switch it on when a second person joins, using the [last recorded rule](https://github.com/platform-factory/.github/blob/main/rulesets/edge-config/20261111T215153Z-10-after-workflow-reviewers.json).
 
 ## Earlier tests
 
