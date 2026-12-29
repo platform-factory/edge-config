@@ -42,7 +42,7 @@ The `main-protection` ruleset requires the `route files` check to pass on every 
 
 Nothing publishes the `internal/` folder today. It is reserved for private routes.
 
-The route chart makes the checks on each field again when Argo CD renders the file. The last two rules compare files, so only this check makes them.
+The route chart checks each field again when Argo CD renders the file, and is a little stricter. For example, it allows a service name of at most 40 characters. The last two rules compare files, so only this check makes them.
 
 To run it yourself, clone `platform-domains` beside this repository. You need Python 3 and PyYAML.
 

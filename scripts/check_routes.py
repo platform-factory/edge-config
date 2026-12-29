@@ -5,8 +5,8 @@ Why it exists
 -------------
 Every file under external/<domain>/ becomes a public address in production.
 The route chart in platform-config (fleet/route) has a closed schema that
-refuses unknown fields. This check makes the same refusals on the pull request,
-before merge, and adds the ones a schema cannot make because they compare
+refuses unknown fields. This check refuses most of the same mistakes on the pull
+request, before merge, and adds the ones a schema cannot make because they compare
 files: a host used twice, a folder that is not an approved domain, two routes
 for one Service.
 
