@@ -30,10 +30,11 @@ jobs:
         with:
           path: edge-config
 
-      # The approved domains. The repository is public, so no token is needed.
+      # The approved domains, from the organization that owns this copy.
+      # The repository is public, so no token is needed.
       - uses: actions/checkout@v4
         with:
-          repository: platform-factory/platform-domains
+          repository: ${{ github.repository_owner }}/platform-domains
           ref: main
           path: platform-domains
 
