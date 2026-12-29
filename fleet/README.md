@@ -2,7 +2,7 @@
 
 Use this page for the offline route preview. For the separate development HTTPS and JWT experiment, see [private Envoy](private/). The shared development cluster used a standalone proxy with a test certificate. The [kgateway controller](private/kind.md) ran in a disposable local cluster. Both tests kept public access closed.
 
-Hello World stays private. This offline tool checks the [Orders request](dev/hello-world.json)
+Hello World stays private in development. This offline tool checks the [Orders request](dev/hello-world.json)
 and prints a JSON report. It has no network or deployment step. The default report
 contains zero routes. The public route stays blocked in every mode.
 
@@ -24,8 +24,8 @@ in `orders`. Health checks at `/healthz` stay off the route.
 The only accepted names are `hello-world.internal.dev.example.invalid` and
 `hello-world.dev.example.invalid`. Both are placeholders. Changing a hostname,
 weakening public requirements or adding a backend override fails validation.
-JSON keeps the request outside the legacy YAML route workflow. Its
-`route files` check covers the original routes. Run the development tests separately.
+The request is JSON, so the `route files` check does not read it. That check covers
+the YAML files that give production its public addresses. Run the development tests separately.
 
 ## Before enabling traffic
 

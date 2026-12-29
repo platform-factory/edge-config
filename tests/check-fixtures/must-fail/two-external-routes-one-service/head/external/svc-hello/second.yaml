@@ -1,3 +1,0 @@
-host: second
-service: svc-hello
-port: 80

@@ -1,0 +1,4 @@
+host: returns
+service: returns-api
+port: 8080
+path: /api/v1

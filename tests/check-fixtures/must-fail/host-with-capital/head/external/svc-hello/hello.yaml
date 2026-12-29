@@ -1,3 +1,0 @@
-host: Hello
-service: svc-hello
-port: 80
