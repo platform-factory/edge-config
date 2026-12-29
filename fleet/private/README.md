@@ -1,6 +1,6 @@
 # Private development edge test
 
-[Standalone Envoy](envoy.tpl) terminates HTTPS for `hello-world.internal.dev.example.invalid`. The only backend is `orders/hello-world:80` and only an authenticated `GET /` reaches it. No external listener, public DNS record, load balancer, NodePort, GatewayClass, Kubernetes RBAC grant or controller is installed. The [existing preview](../review.py) and legacy routes remain separate.
+[Standalone Envoy](envoy.tpl) terminates HTTPS for `hello-world.internal.dev.example.invalid`. The only backend is `orders/hello-world:80` and only an authenticated `GET /` reaches it. No external listener, public DNS record, load balancer, NodePort, GatewayClass, Kubernetes RBAC grant or controller is installed. The [existing preview](../review.py) and the production route files remain separate.
 
 This is a one-day smoke test with synthetic credentials. It has no public exposure, trusted production issuer, Cloud Armor or automated certificate management. Traffic from Envoy to the backend uses HTTP. The smoke client uses loopback port forwarding, so it exercises the proxy and the backend ingress exception. It does not test an ordinary in-cluster client or DNS publication.
 

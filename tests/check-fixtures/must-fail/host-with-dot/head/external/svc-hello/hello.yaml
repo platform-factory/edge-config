@@ -1,3 +1,0 @@
-host: hello.world
-service: svc-hello
-port: 80

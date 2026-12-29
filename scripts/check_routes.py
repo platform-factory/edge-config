@@ -1,57 +1,49 @@
 #!/usr/bin/env python3
-"""The edge-config repo's check: the route files, and where they sit.
+"""Check the route files and where they sit.
 
 Why it exists
 -------------
-Every file under external/ or internal/ becomes a route (ADR-0021 §2). The
-platform renders it: the folder says how exposed the route is, and a closed
-schema in platform-config's charts/route refuses any key but four. This check
-runs the same refusals on the pull request, before merge, and adds the ones a
-schema cannot see because they compare files: a host used twice, a System that
-has no tenant file, two external routes for one Service. The two are meant to
-overlap. A case that both accept is an escape (C-10).
+Every file under external/<domain>/ becomes a public address in production.
+The route chart in platform-config (fleet/route) has a closed schema that
+refuses unknown fields. This check makes the same refusals on the pull request,
+before merge, and adds the ones a schema cannot make because they compare
+files: a host used twice, a folder that is not an approved domain, two routes
+for one Service.
 
-There is no `exposure` field. A file that carries one, in either folder, is the
-case ADR-0002's folder-to-field check used to catch, and is refused now
-because the platform writes `exposure` from the folder and the file may not
-(ADR-0021 §2).
-
-This check has been a required status check since 2026-10-29, after it had
-failed once and passed once on a real pull request (ADR-0019 §4, ADR-0021 §10).
+Production reads external/ only. The check also accepts internal/, for private
+routes, but nothing publishes that folder today.
 
 The rules, each with the id it reports
 --------------------------------------
-  [layout]       a route file is exactly <exposure>/<system>/<name>.yaml, with
+  [layout]       a route file is exactly <exposure>/<domain>/<name>.yaml, with
                  <exposure> external or internal: no file directly in a
                  folder, none deeper, no .yml, and no YAML file outside
-                 .github/, scripts/ and tests/. Argo CD's glob would match a
-                 deeper file and name the wrong System; a .yml would be
-                 ignored in silence.
+                 .github/, scripts/ and tests/. Argo CD's pattern also matches
+                 a deeper file, and would publish it. A .yml would be ignored
+                 without a word.
   [one-document] each route file is exactly one YAML mapping.
-  [platform-key] the file has no top-level `exposure`, `system` or `route`:
-                 the platform writes those from the folder.
+  [platform-key] the file has no top-level `exposure`, `domain` or `route`:
+                 the platform takes those from the folder and the file name.
   [unknown-key]  its keys are host, service, port and optionally path.
   [required]     host, service and port are present.
   [name]         the file's name (without .yaml) follows the host grammar,
                  because it becomes part of an Application and an HTTPRoute
                  name.
-  [system]       the folder names a domain in platform-factory/platform-domains,
-                 or an earlier System in platform-factory/systems' tenants/.
+  [domain]       the folder names an approved domain: one with a domain.yaml in
+                 platform-factory/platform-domains.
   [host]         host matches ^[a-z][a-z0-9-]{0,30}[a-z0-9]$.
   [service]      service is a DNS label.
   [port]         port is an integer from 1 to 65535 (not 80.5, not "80").
   [path]         path, if present, is a prefix: it starts with / .
   [host-unique]  no host appears twice anywhere in the repo, in either folder.
-  [service-unique]  no two external routes in one System name the same
-                 service: GKE attaches one GCPBackendPolicy to a Service
-                 (ADR-0021 §7).
+  [service-unique]  no two external routes in one domain name the same
+                 service: GKE attaches one GCPBackendPolicy to a Service.
 
 How to run it
 -------------
-  python3 scripts/check_routes.py --systems ../systems \
-    --domains ../platform-domains                        # check this repo
-  python3 scripts/check_routes.py --self-test            # run the fixtures in
-                                                         # tests/check-fixtures/
+  python3 scripts/check_routes.py --domains ../platform-domains  # this repo
+  python3 scripts/check_routes.py --self-test                    # the fixtures in
+                                                                 # tests/check-fixtures/
 """
 
 import argparse
@@ -70,15 +62,10 @@ SERVICE_PATTERN = re.compile(r"^[a-z]([a-z0-9-]{0,61}[a-z0-9])?$")
 PATH_PATTERN = re.compile(r"^/[A-Za-z0-9._~/-]*$")
 KEYS = {"host", "service", "port", "path"}
 REQUIRED = ["host", "service", "port"]
-PLATFORM_KEYS = {"exposure", "system", "route"}
+PLATFORM_KEYS = {"exposure", "domain", "route"}
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
 FIXTURES = REPO_ROOT / "tests" / "check-fixtures"
-
-
-def tenant_names(systems):
-    """The System names in a checkout of platform-factory/systems."""
-    return {p.stem for p in (systems / "tenants").glob("*.yaml")}
 
 
 def domain_names(platform_domains):
@@ -86,38 +73,38 @@ def domain_names(platform_domains):
     return {p.parent.name for p in (platform_domains / "domains").glob("*/domain.yaml")}
 
 
-def check_repo(repo, tenants):
+def check_repo(repo, domains):
     """Check one checkout. Returns a list of (rule, message); empty means it passes.
 
-    `tenants` is the set of registered domains and earlier System names.
+    `domains` is the set of approved domain names.
     """
     problems = []
-    routes = []  # (exposure, system, name, parsed mapping)
+    routes = []  # (exposure, domain, name, parsed mapping)
     for path in sorted(repo.rglob("*")):
         parts = path.relative_to(repo).parts
         if not path.is_file() or parts[0] in NON_ROUTE_DIRS or path.suffix not in {".yaml", ".yml"}:
             continue
         where = "/".join(parts)
         if parts[0] not in EXPOSURES:
-            problems.append(("layout", f"{where}: a route file belongs in external/<system>/ or internal/<system>/; no other folder holds YAML"))
+            problems.append(("layout", f"{where}: a route file belongs in external/<domain>/ or internal/<domain>/; no other folder holds YAML"))
             continue
         if len(parts) != 3 or path.suffix != ".yaml":
             problems.append((
                 "layout",
-                f"{where}: a route file is exactly {parts[0]}/<system>/<name>.yaml (no file directly in {parts[0]}/, none deeper, no .yml)",
+                f"{where}: a route file is exactly {parts[0]}/<domain>/<name>.yaml (no file directly in {parts[0]}/, none deeper, no .yml)",
             ))
             continue
-        exposure, system, filename = parts
+        exposure, domain, _ = parts
         name = path.stem
         mapping, file_problems = read_route(path, where)
         problems += file_problems
         if not HOST_PATTERN.match(name):
             problems.append(("name", f"{where}: the file name {name!r} must follow the host grammar ^[a-z][a-z0-9-]{{0,30}}[a-z0-9]$"))
-        if system not in tenants:
-            problems.append(("system", f"{where}: {system!r} is not a domain in platform-factory/platform-domains or a System in platform-factory/systems"))
+        if domain not in domains:
+            problems.append(("domain", f"{where}: {domain!r} is not an approved domain in platform-factory/platform-domains"))
         if mapping is not None:
             problems += check_route(mapping, where)
-            routes.append((exposure, system, name, mapping, where))
+            routes.append((exposure, domain, name, mapping, where))
 
     problems += check_uniqueness(routes)
     return problems
@@ -140,8 +127,8 @@ def check_route(route, where):
     for key in sorted(keys & PLATFORM_KEYS):
         problems.append((
             "platform-key",
-            f"{where}: {key} is not a route field. The platform writes it from the folder the file sits in, "
-            "so a file cannot set it (ADR-0021 §2); to change exposure, move the file.",
+            f"{where}: {key} is not a route field. The platform takes it from the folder and the file name, "
+            "so a file cannot set it; to change it, move the file.",
         ))
     for key in sorted(keys - KEYS - PLATFORM_KEYS):
         problems.append(("unknown-key", f"{where}: {key} is not a route field; the fields are host, service, port and path"))
@@ -154,7 +141,7 @@ def check_route(route, where):
         problems.append(("host", f"{where}: host {host!r} must match ^[a-z][a-z0-9-]{{0,30}}[a-z0-9]$ (a label, 2-32 characters, no dot)"))
     service = route.get("service")
     if "service" in route and not (isinstance(service, str) and SERVICE_PATTERN.match(service)):
-        problems.append(("service", f"{where}: service {service!r} must be a Service name in the System's namespace (a DNS label)"))
+        problems.append(("service", f"{where}: service {service!r} must be a Service name in the domain's namespace (a DNS label)"))
     port = route.get("port")
     # bool is an int in Python; YAML `true` is not a port.
     if "port" in route and not (isinstance(port, int) and not isinstance(port, bool) and 1 <= port <= 65535):
@@ -170,25 +157,25 @@ def check_uniqueness(routes):
     problems = []
     seen_host = {}
     seen_service = {}
-    for exposure, system, name, route, where in routes:
+    for exposure, domain, name, route, where in routes:
         host = route.get("host")
         if isinstance(host, str):
             if host in seen_host:
                 problems.append((
                     "host-unique",
-                    f"{where}: host {host!r} is already used by {seen_host[host]}. A host may appear once in the repo, "
-                    "in either folder: the public wildcard also answers names under the internal zone (ADR-0021, Consequences).",
+                    f"{where}: host {host!r} is already used by {seen_host[host]}. "
+                    "A host may appear once in the repo, in either folder.",
                 ))
             else:
                 seen_host[host] = where
         service = route.get("service")
         if exposure == "external" and isinstance(service, str):
-            key = (system, service)
+            key = (domain, service)
             if key in seen_service:
                 problems.append((
                     "service-unique",
                     f"{where}: service {service!r} is already named by external route {seen_service[key]}. "
-                    "GKE attaches one GCPBackendPolicy to a Service (ADR-0021 §7).",
+                    "GKE attaches one GCPBackendPolicy to a Service.",
                 ))
             else:
                 seen_service[key] = where
@@ -198,12 +185,12 @@ def check_uniqueness(routes):
 def self_test():
     """Run every fixture. Returns True if each behaved as expected.
 
-    A check that has never been seen to fail is not evidence (ADR-0019 §4), so
-    every must-fail fixture has to be refused, and by the rule its `expect`
-    file names. The must-pass fixtures prove the rules do not refuse
-    everything. All use the names in tests/check-fixtures/tenants/ and domains/.
+    A check that has never been seen to fail is not evidence, so every must-fail
+    fixture has to be refused, and by the rule its `expect` file names. The
+    must-pass fixtures prove the rules do not refuse everything. The approved
+    domains for all of them are in tests/check-fixtures/domains/.
     """
-    tenants = tenant_names(FIXTURES) | domain_names(FIXTURES)
+    domains = domain_names(FIXTURES)
     all_ok = True
     for kind in ("must-fail", "must-pass"):
         cases = sorted(p for p in (FIXTURES / kind).iterdir() if p.is_dir())
@@ -211,7 +198,7 @@ def self_test():
             print(f"FAIL no {kind} fixtures found under {FIXTURES / kind}")
             all_ok = False
         for case in cases:
-            rules = {rule for rule, _ in check_repo(case / "head", tenants)}
+            rules = {rule for rule, _ in check_repo(case / "head", domains)}
             if kind == "must-fail":
                 expected = (case / "expect").read_text().strip()
                 if expected in rules:
@@ -231,17 +218,16 @@ def self_test():
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    parser.add_argument("--systems", type=pathlib.Path, help="a checkout of platform-factory/systems")
     parser.add_argument("--domains", type=pathlib.Path, help="a checkout of platform-factory/platform-domains")
     parser.add_argument("--self-test", action="store_true", help="run the fixtures instead of checking the repo")
     args = parser.parse_args()
 
     if args.self_test:
         sys.exit(0 if self_test() else 1)
-    if args.systems is None or args.domains is None:
-        parser.error("--systems and --domains are required unless --self-test is given")
+    if args.domains is None:
+        parser.error("--domains is required unless --self-test is given")
 
-    problems = check_repo(REPO_ROOT, tenant_names(args.systems) | domain_names(args.domains))
+    problems = check_repo(REPO_ROOT, domain_names(args.domains))
     for rule, message in problems:
         # GitHub shows ::error lines as annotations on the pull request.
         print(f"::error::[{rule}] {message}")

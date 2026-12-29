@@ -2,7 +2,7 @@ cff-version: 1.2.0
 message: "If you use or build on this work, please cite it as below."
 type: software
 title: "Platform Factory: edge-config"
-abstract: "Private development routing experiments and the earlier single-cluster route definitions. The latter select a gateway by folder."
+abstract: "The route files that give production services a public web address, the check that reviews them, and private development routing tests."
 authors:
   - family-names: Patel
     given-names: Ronak
