@@ -7,7 +7,7 @@ Two protections stand in front of every address, and a route file cannot turn ei
 1. Cloudflare asks every visitor to sign in. The rule admits only members of this project's Cloudflare account.
 2. The gateway accepts only connections that carry Cloudflare's client certificate, so nobody can go around the sign-in page.
 
-Both were tested on 28 December 2026 (UTC), with nothing published and with Hello World behind them. Keep both on until we decide to open a service. [ADR-0029](https://github.com/platform-factory/platform-factory/blob/main/docs/adr/0029-cloudflare-in-front-of-production.md) explains the design.
+Both were tested on 28 December 2026 (UTC), with nothing published and with Hello World behind them. Keep the sign-in page on until we decide to open a service. The certificate check always stays on. [ADR-0029](https://github.com/platform-factory/platform-factory/blob/main/docs/adr/0029-cloudflare-in-front-of-production.md) explains the design.
 
 ## Give a service a public address
 
