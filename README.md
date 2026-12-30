@@ -23,7 +23,7 @@ After the merge, Argo CD in the production cluster publishes it at `https://<hos
 
 `port` is the Service's port. An optional `path` limits the route to one path prefix. A folder that is not an [approved domain](https://github.com/platform-factory/platform-domains/tree/main/domains) fails the pull request check, and the cluster ignores it.
 
-The [route chart](https://github.com/platform-factory/platform-config/tree/main/fleet/route) turns the file into Kubernetes resources. [platform-management](https://github.com/platform-factory/platform-management#public-web-addresses) creates the address, certificate and firewall. The Cloudflare settings are made by hand and are not in Git.
+The [route chart](https://github.com/platform-factory/platform-config/tree/main/fleet/route) turns the file into Kubernetes resources. [platform-network](https://github.com/platform-factory/platform-network/blob/main/prod/edge.yaml) lists the address, certificate and firewall, and [platform-management](https://github.com/platform-factory/platform-management#public-web-addresses) applies them. The Cloudflare settings are made by hand and are not in Git.
 
 **Approval is off for now.** Changes under `external/` and `.github/` normally need the `security` team's approval. It was switched off on 26 December 2026 because that team has one member, who cannot approve their own pull request. Until it is back on, anyone who can merge here can put a production service behind the sign-in page without a second person's approval. Switch it on when a second person joins, using the [last recorded rule](https://github.com/platform-factory/.github/blob/main/rulesets/edge-config/20261111T215153Z-10-after-workflow-reviewers.json).
 
