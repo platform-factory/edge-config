@@ -87,6 +87,6 @@ This repository has the following development tests:
 - **Private test:** the [private test](fleet/private/) used standalone Envoy with synthetic credentials. It forwarded an authenticated `GET /` to the private Hello World service in Orders without public DNS or a load balancer. The [operator removed the proxy](https://github.com/platform-factory/platform-factory/blob/main/docs/build-log/development-pilot.md#private-traffic) and test certificate afterward.
 - **Controller trial:** the [kgateway trial](fleet/private/kind.md) used a disposable local cluster and a synthetic backend. The private test kept that controller off shared Google Kubernetes Engine (GKE). For more information, see [Why the controller stays offline](fleet/private/README.md#why-the-controller-stays-offline).
 
-For more information about the controls that apply to a workload, see [Who can change what](https://github.com/platform-factory/platform-factory/blob/main/docs/security.md)
+For more information about the controls that apply to a workload, see [Who can change what](https://github.com/platform-factory/platform-factory/blob/main/docs/security.md).
 
 [Platform Factory](https://github.com/platform-factory/platform-factory) · [Apache 2.0](LICENSE) · [Attribution](NOTICE) · [Citation](CITATION.cff)
