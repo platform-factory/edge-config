@@ -2,12 +2,14 @@
 
 This repository decides which services have a public web address. Only production can be public. Development and staging have no public entry point.
 
-Two protections stand in front of every address, and a route file cannot turn either off:
+A route file cannot turn off either of the two checks on a public address.
 
-1. Cloudflare asks every visitor to sign in. The rule admits only members of this project's Cloudflare account.
-2. The gateway accepts only connections that carry Cloudflare's client certificate, so nobody can go around the sign-in page.
+1. Cloudflare asks visitors to sign in. Its rule is configured to admit members of this project's Cloudflare account.
+2. The gateway requires a client certificate signed by the authority dedicated to this installation. Keep the private key protected. Anyone presenting a valid certificate can pass this check.
 
-Both were tested on 28 December 2026 (UTC), with nothing published and with Hello World behind them. Keep the sign-in page on until we decide to open a service. The certificate check always stays on. [ADR-0029](https://github.com/platform-factory/platform-factory/blob/main/docs/adr/0029-cloudflare-in-front-of-production.md) explains the design.
+In the [28 December 2026 test](https://github.com/platform-factory/platform-factory/blob/main/docs/build-log/sign-in-page.md), signed-out visitors reached the sign-in page. The gateway rejected direct connections without a trusted certificate. The team did not test a signed-in visitor from outside the account. The [additional address check](https://github.com/platform-factory/platform-factory/blob/main/docs/design/workload-delivery.md#public-addresses) only logs mismatches.
+
+Keep the sign-in page on until we decide to open a service. The certificate check stays on. [ADR-0029](https://github.com/platform-factory/platform-factory/blob/main/docs/adr/0029-cloudflare-in-front-of-production.md) explains the design.
 
 ## Give a service a public address
 
