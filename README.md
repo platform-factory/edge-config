@@ -2,18 +2,23 @@
 
 This repository decides which services have a public web address. Only production can be public. Development and staging have no public entry point.
 
-A route file cannot turn off either of the two checks on a public address.
+Every public address has the following two checks. A route file can't turn off either one.
 
 1. Cloudflare asks visitors to sign in. Its rule is configured to admit members of this project's Cloudflare account.
 2. The gateway requires a client certificate signed by the authority dedicated to this installation. Keep the private key protected. Anyone presenting a valid certificate can pass this check.
 
-In the [28 December 2026 test](https://github.com/platform-factory/platform-factory/blob/main/docs/build-log/sign-in-page.md), signed-out visitors reached the sign-in page. The gateway rejected direct connections without a trusted certificate. The team did not test a signed-in visitor from outside the account. The [additional address check](https://github.com/platform-factory/platform-factory/blob/main/docs/design/workload-delivery.md#public-addresses) only logs mismatches.
+In the [December 28, 2026, sign-in test](https://github.com/platform-factory/platform-factory/blob/main/docs/build-log/sign-in-page.md), signed-out visitors reached the sign-in page. The gateway rejected direct connections without a trusted certificate. The team didn't test a signed-in visitor from outside the account. The [additional address check](https://github.com/platform-factory/platform-factory/blob/main/docs/design/workload-delivery.md#public-addresses) only logs mismatches.
 
-Keep the sign-in page on until we decide to open a service. The certificate check stays on. [ADR-0029](https://github.com/platform-factory/platform-factory/blob/main/docs/adr/0029-cloudflare-in-front-of-production.md) explains the design.
+Keep the sign-in page on until we decide to open a service. The certificate check stays on. For more information about the design, see the architecture decision record (ADR) [ADR-0029 · Cloudflare in front of production](https://github.com/platform-factory/platform-factory/blob/main/docs/adr/0029-cloudflare-in-front-of-production.md).
 
 ## Give a service a public address
 
-Add one file, `external/<domain>/<name>.yaml`. The folder is the approved domain that owns the service. This is Hello World's, [`external/orders/hello-world.yaml`](external/orders/hello-world.yaml):
+Add one file, `external/DOMAIN/NAME.yaml`. Replace the following:
+
+- `DOMAIN`: the approved domain that owns the service
+- `NAME`: a name for the route
+
+For example, Hello World has the following route file, [`external/orders/hello-world.yaml`](external/orders/hello-world.yaml):
 
 ```yaml
 host: hello-world
@@ -21,44 +26,67 @@ service: hello-world
 port: 80
 ```
 
-After the merge, Argo CD in the production cluster publishes it at `https://<host>.juniperbaylabs.com`. Juniper Bay Labs is a made-up company. Every address uses HTTPS and the web firewall, and a route file cannot turn either off. The service must answer `GET /healthz`. Remove the file to take the address down.
+The file has the following fields:
 
-`port` is the Service's port. An optional `path` limits the route to one path prefix. A folder that is not an [approved domain](https://github.com/platform-factory/platform-domains/tree/main/domains) fails the pull request check, and the cluster ignores it.
+- `host`: the first part of the public address
+- `service`: the name of the Kubernetes Service
+- `port`: the port of the Service
+- `path`: an optional field that limits the route to one path prefix
 
-The [route chart](https://github.com/platform-factory/platform-config/tree/main/fleet/route) turns the file into Kubernetes resources. [platform-network](https://github.com/platform-factory/platform-network/blob/main/prod/edge.yaml) lists the address, certificate and firewall, and [platform-management](https://github.com/platform-factory/platform-management#public-web-addresses) applies them. The Cloudflare settings are made by hand and are not in Git.
+After the merge, Argo CD in the production cluster publishes the service at `https://HOST.juniperbaylabs.com`, where `HOST` is the value of `host`. Juniper Bay Labs is a made-up company. Every address uses HTTPS and the web firewall, and a route file can't turn either off. The service must answer `GET /healthz`.
 
-**Approval is off for now.** Changes under `external/` and `.github/` normally need the `security` team's approval. It was switched off on 26 December 2026 because that team has one member, who cannot approve their own pull request. Until it is back on, anyone who can merge here can put a production service behind the sign-in page without a second person's approval. Switch it on when a second person joins, using the [last recorded rule](https://github.com/platform-factory/.github/blob/main/rulesets/edge-config/20261111T215153Z-10-after-workflow-reviewers.json).
+If the folder isn't an [approved domain](https://github.com/platform-factory/platform-domains/tree/main/domains), the pull request check fails and the cluster ignores the file.
+
+To take the address down, remove the file.
+
+### Resources behind the address
+
+The [route chart](https://github.com/platform-factory/platform-config/tree/main/fleet/route) turns the file into Kubernetes resources. The [`platform-network` repository](https://github.com/platform-factory/platform-network/blob/main/prod/edge.yaml) lists the address, certificate, and firewall, and the [`platform-management` repository](https://github.com/platform-factory/platform-management#public-web-addresses) applies them. The Cloudflare settings are made by hand and aren't in Git.
+
+### Approval for route changes
+
+> **Caution:** The approval rule is off. Until it's back on, anyone who can merge here can put a production service behind the sign-in page without a second person's approval.
+
+Changes under `external/` and `.github/` normally need the `security` team's approval. The rule was turned off on December 26, 2026, because that team has one member, who can't approve their own pull request. When a second person joins, turn it on by using the [last recorded rule](https://github.com/platform-factory/.github/blob/main/rulesets/edge-config/20261111T215153Z-10-after-workflow-reviewers.json).
 
 ## What the check refuses
 
-The `main-protection` ruleset requires the `route files` check to pass on every pull request. It also blocks force pushes and the deletion of `main`. The check refuses:
+The `main-protection` ruleset requires the `route files` check to pass on every pull request. It also blocks force pushes and the deletion of `main`.
 
-- a YAML file anywhere but `external/<domain>/<name>.yaml` or `internal/<domain>/<name>.yaml` (outside `.github/`, `scripts/` and `tests/`), or one ending in `.yml`
-- a folder that is not an approved domain
-- a file that is not exactly one YAML mapping
-- a missing `host`, `service` or `port`, or any key other than those and `path`
-- a file name or `host` that is not 2 to 32 lowercase letters, digits and hyphens, starting with a letter and not ending with a hyphen
-- a `service` that is not a valid Kubernetes name, a `port` that is not a whole number from 1 to 65535, or a `path` that does not start with `/`
-- a `host` used twice anywhere in this repository
-- two public routes in one domain that name the same Service
+The check refuses any of the following:
 
-Nothing publishes the `internal/` folder today. It is reserved for private routes.
+- A YAML file anywhere but `external/DOMAIN/NAME.yaml` or `internal/DOMAIN/NAME.yaml`, or one ending in `.yml`. The check skips `.github/`, `scripts/`, and `tests/`.
+- A folder that isn't an approved domain.
+- A file that isn't exactly one YAML mapping.
+- A missing `host`, `service`, or `port`, or any key other than those and `path`.
+- A filename or `host` that isn't 2 to 32 lowercase letters, digits, and hyphens, starting with a letter and not ending with a hyphen. The `.yaml` extension doesn't count.
+- A `service` that isn't a valid Kubernetes name, a `port` that isn't a whole number from 1 to 65535, or a `path` that doesn't start with `/`, is longer than 128 characters, or contains anything but letters, digits, and `.`, `_`, `~`, `/`, and `-`.
+- A `host` used twice anywhere in this repository.
+- Two public routes in one domain that name the same Service.
 
-The route chart checks each field again when Argo CD renders the file, and is a little stricter. For example, it allows a name of at most 51 characters. For a service with several workloads, name one of them, such as `checkout--api`. The last two rules compare files, so only this check makes them.
+Nothing publishes the `internal/` folder. It's reserved for private routes.
 
-To run it yourself, clone `platform-domains` beside this repository. You need Python 3 and PyYAML.
+The route chart checks each field again when Argo CD renders the file, and is a little stricter. For example, it allows a `service` name of at most 51 characters. For a service with several workloads, name one of them, such as `checkout--api`. The last two rules in the list compare files, so only this check makes them.
 
-```sh
+### Run the check locally
+
+You need Python 3 and PyYAML. Clone `platform-domains` beside this repository, and then run the self-test and the check from the root of this repository:
+
+```bash
 python3 scripts/check_routes.py --self-test
 python3 scripts/check_routes.py --domains ../platform-domains
 ```
 
-The first command runs the [test cases](tests/check-fixtures). Every bad route must be refused by the rule it names, and every good one must pass.
+The first command runs the [test cases](tests/check-fixtures). The check must refuse every bad route by the rule that the test case names, and every good route must pass. The second command checks the route files in this repository.
 
 ## Development tests
 
-The [development preview](fleet/) renders a proposed internal route. The [private test](fleet/private/) used standalone Envoy with synthetic credentials. It forwarded an authenticated `GET /` to the private Hello World service in Orders without public DNS or a load balancer. The [operator removed the proxy](https://github.com/platform-factory/platform-factory/blob/main/docs/build-log/development-pilot.md#private-traffic) and test certificate afterwards. The [kgateway trial](fleet/private/kind.md) used a disposable local cluster and a synthetic backend. The [development test](fleet/private/README.md#why-the-controller-stays-offline) kept that controller off shared GKE.
+This repository has the following development tests:
 
-[Which controls apply to a workload?](https://github.com/platform-factory/platform-factory/blob/main/docs/security.md)
+- **Route preview:** the [development preview](fleet/) renders a proposed internal route.
+- **Private test:** the [private test](fleet/private/) used standalone Envoy with synthetic credentials. It forwarded an authenticated `GET /` to the private Hello World service in Orders without public DNS or a load balancer. The [operator removed the proxy](https://github.com/platform-factory/platform-factory/blob/main/docs/build-log/development-pilot.md#private-traffic) and test certificate afterward.
+- **Controller trial:** the [kgateway trial](fleet/private/kind.md) used a disposable local cluster and a synthetic backend. The private test kept that controller off shared Google Kubernetes Engine (GKE). For more information, see [Why the controller stays offline](fleet/private/README.md#why-the-controller-stays-offline).
+
+For more information about the controls that apply to a workload, see [Who can change what](https://github.com/platform-factory/platform-factory/blob/main/docs/security.md)
 
 [Platform Factory](https://github.com/platform-factory/platform-factory) · [Apache 2.0](LICENSE) · [Attribution](NOTICE) · [Citation](CITATION.cff)
