@@ -56,17 +56,22 @@ The `main-protection` ruleset requires the `route files` check to pass on every 
 The check refuses any of the following:
 
 - A YAML file anywhere but `external/DOMAIN/NAME.yaml` or `internal/DOMAIN/NAME.yaml`, or one ending in `.yml`. The check skips `.github/`, `scripts/`, and `tests/`.
-- A folder that isn't an approved domain.
-- A file that isn't exactly one YAML mapping.
+- A symbolic link or a Git submodule.
+- A folder that isn't an approved domain, or a folder in `external/` whose domain can't run in production.
+- A file that isn't exactly one YAML mapping, has a key written twice, or has a line that starts with `%`.
 - A missing `host`, `service`, or `port`, or any key other than those and `path`.
 - A filename or `host` that isn't 2 to 32 lowercase letters, digits, and hyphens, starting with a letter and not ending with a hyphen. The `.yaml` extension doesn't count.
-- A `service` that isn't a valid Kubernetes name, a `port` that isn't a whole number from 1 to 65535, or a `path` that doesn't start with `/`, is longer than 128 characters, or contains anything but letters, digits, and `.`, `_`, `~`, `/`, and `-`.
+- A `service` that isn't `SERVICE` or `SERVICE--WORKLOAD`, or is longer than 51 characters.
+- A `port` that isn't a whole number from 1 to 65535, or a `path` that doesn't start with `/`, is longer than 128 characters, or contains anything but letters, digits, and `.`, `_`, `~`, `/`, and `-`.
 - A `host` used twice anywhere in this repository.
 - Two public routes in one domain that name the same Service.
+- Two public routes whose domain and filename join to the same name, such as `orders-a/b.yaml` and `orders/a-b.yaml`.
 
 Nothing publishes the `internal/` folder. It's reserved for private routes.
 
-The route chart checks each field again when Argo CD renders the file, and is a little stricter. For example, it allows a `service` name of at most 51 characters. For a service with several workloads, name one of them, such as `checkout--api`. The last two rules in the list compare files, so only this check makes them.
+On a pull request, the copy of the check on `main` runs too. To change a rule, merge the rule first, and then the route that needs it.
+
+The route chart checks each field again when Argo CD renders the file. For a service with several workloads, name one of them, such as `checkout--api`. The last three rules in the list compare files, so only this check makes them.
 
 ### Run the check locally
 

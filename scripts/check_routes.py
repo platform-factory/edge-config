@@ -20,8 +20,11 @@ The rules, each with the id it reports
                  folder, none deeper, no .yml, and no YAML file outside
                  .github/, scripts/ and tests/. Argo CD's pattern also matches
                  a deeper file, and would publish it. A .yml would be ignored
-                 without a word.
-  [one-document] each route file is exactly one YAML mapping.
+                 without a word. No links and no Git submodules: either can stop
+                 Argo CD reading any route.
+  [one-document] each route file is exactly one YAML mapping, with no key
+                 written twice and no line that starts with %, which Argo CD's
+                 YAML reader may refuse.
   [platform-key] the file has no top-level `exposure`, `domain` or `route`:
                  the platform takes those from the folder and the file name.
   [unknown-key]  its keys are host, service, port and optionally path.
@@ -30,14 +33,18 @@ The rules, each with the id it reports
                  because it becomes part of an Application and an HTTPRoute
                  name.
   [domain]       the folder names an approved domain: one with a domain.yaml in
-                 platform-factory/platform-domains.
+                 platform-factory/platform-domains. Under external/, the domain
+                 may run in production, or nothing would publish the route.
   [host]         host matches ^[a-z][a-z0-9-]{0,30}[a-z0-9]$.
-  [service]      service is a DNS label.
+  [service]      service is <service> or <service>--<workload>, at most 51
+                 characters, as the route chart asks.
   [port]         port is an integer from 1 to 65535 (not 80.5, not "80").
   [path]         path, if present, is a prefix: it starts with / .
   [host-unique]  no host appears twice anywhere in the repo, in either folder.
   [service-unique]  no two external routes in one domain name the same
                  service: GKE attaches one GCPBackendPolicy to a Service.
+  [application]  no two external routes give one Argo CD Application name, which
+                 is edge-<domain>-<name>.
 
 How to run it
 -------------
@@ -50,6 +57,7 @@ import argparse
 import pathlib
 import re
 import sys
+import tempfile
 
 import yaml
 
@@ -57,9 +65,10 @@ EXPOSURES = ("external", "internal")
 # Folders that hold no route. Every other YAML file in the repo is refused, so
 # a route filed in the wrong place cannot go unread.
 NON_ROUTE_DIRS = {".git", ".github", "scripts", "tests"}
-HOST_PATTERN = re.compile(r"^[a-z][a-z0-9-]{0,30}[a-z0-9]$")
-SERVICE_PATTERN = re.compile(r"^[a-z]([a-z0-9-]{0,61}[a-z0-9])?$")
-PATH_PATTERN = re.compile(r"^/[A-Za-z0-9._~/-]*$")
+# Used with fullmatch: a $ would also accept a newline at the end.
+HOST_PATTERN = re.compile(r"[a-z][a-z0-9-]{0,30}[a-z0-9]")
+SERVICE_PATTERN = re.compile(r"(?=.{1,51}$)[a-z][a-z0-9]*(-[a-z0-9]+)*(--[a-z][a-z0-9]*(-[a-z0-9]+)*)?")
+PATH_PATTERN = re.compile(r"/[A-Za-z0-9._~/-]*")
 KEYS = {"host", "service", "port", "path"}
 REQUIRED = ["host", "service", "port"]
 PLATFORM_KEYS = {"exposure", "domain", "route"}
@@ -68,27 +77,49 @@ REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
 FIXTURES = REPO_ROOT / "tests" / "check-fixtures"
 
 
-def domain_names(platform_domains):
-    """The domain names in a checkout of platform-factory/platform-domains."""
-    return {p.parent.name for p in (platform_domains / "domains").glob("*/domain.yaml")}
+class NoRepeatedKeys(yaml.SafeLoader):
+    def construct_mapping(self, node, deep=False):
+        keys = [self.construct_object(key) for key, _ in node.value]
+        if len(keys) != len(set(keys)):
+            raise yaml.YAMLError("a key is written twice")
+        return super().construct_mapping(node, deep)
+
+
+def approved(platform_domains):
+    """{domain: the environments it may run in}, from a checkout of platform-factory/platform-domains."""
+    files = (platform_domains / "domains").glob("*/domain.yaml")
+    return {f.parent.name: yaml.safe_load(f.read_text())["environments"] for f in files}
+
+
+def is_yaml(path):
+    """By name, not by suffix: Python sees no suffix in a file called just ".yaml", Argo CD does."""
+    return path.name.lower().endswith((".yaml", ".yml"))
 
 
 def check_repo(repo, domains):
     """Check one checkout. Returns a list of (rule, message); empty means it passes.
 
-    `domains` is the set of approved domain names.
+    `domains` is what approved() returns.
     """
     problems = []
     routes = []  # (exposure, domain, name, parsed mapping)
     for path in sorted(repo.rglob("*")):
         parts = path.relative_to(repo).parts
-        if not path.is_file() or parts[0] in NON_ROUTE_DIRS or path.suffix not in {".yaml", ".yml"}:
-            continue
         where = "/".join(parts)
+        if parts[0] == ".git":
+            continue
+        if path.is_symlink():
+            problems.append(("layout", f"{where}: links are not allowed"))
+            continue
+        if where == ".gitmodules":
+            problems.append(("layout", f"{where}: Git submodules are not allowed"))
+            continue
+        if parts[0] in NON_ROUTE_DIRS or not is_yaml(path):
+            continue
         if parts[0] not in EXPOSURES:
             problems.append(("layout", f"{where}: a route file belongs in external/<domain>/ or internal/<domain>/; no other folder holds YAML"))
             continue
-        if len(parts) != 3 or path.suffix != ".yaml":
+        if len(parts) != 3 or path.suffix != ".yaml" or not path.is_file():
             problems.append((
                 "layout",
                 f"{where}: a route file is exactly {parts[0]}/<domain>/<name>.yaml (no file directly in {parts[0]}/, none deeper, no .yml)",
@@ -98,10 +129,12 @@ def check_repo(repo, domains):
         name = path.stem
         mapping, file_problems = read_route(path, where)
         problems += file_problems
-        if not HOST_PATTERN.match(name):
+        if not HOST_PATTERN.fullmatch(name):
             problems.append(("name", f"{where}: the file name {name!r} must follow the host grammar ^[a-z][a-z0-9-]{{0,30}}[a-z0-9]$"))
         if domain not in domains:
             problems.append(("domain", f"{where}: {domain!r} is not an approved domain in platform-factory/platform-domains"))
+        elif exposure == "external" and "production" not in domains[domain]:
+            problems.append(("domain", f"{where}: {domain} may not run in production, so nothing would publish this route"))
         if mapping is not None:
             problems += check_route(mapping, where)
             routes.append((exposure, domain, name, mapping, where))
@@ -112,8 +145,11 @@ def check_repo(repo, domains):
 
 def read_route(path, where):
     try:
-        documents = [d for d in yaml.safe_load_all(path.read_text()) if d is not None]
-    except yaml.YAMLError as error:
+        text = path.read_text()
+        if any(isinstance(token, yaml.DirectiveToken) for token in yaml.scan(text)):
+            raise yaml.YAMLError("a line may not start with %")
+        documents = list(yaml.load_all(text, NoRepeatedKeys))
+    except (yaml.YAMLError, ValueError, TypeError, RecursionError) as error:
         return None, [("one-document", f"{where}: does not parse as YAML: {error}")]
     if len(documents) != 1 or not isinstance(documents[0], dict):
         return None, [("one-document", f"{where}: must hold exactly one YAML mapping, found {len(documents)} document(s)")]
@@ -137,18 +173,18 @@ def check_route(route, where):
             problems.append(("required", f"{where}: {key} is required"))
 
     host = route.get("host")
-    if "host" in route and not (isinstance(host, str) and HOST_PATTERN.match(host)):
+    if "host" in route and not (isinstance(host, str) and HOST_PATTERN.fullmatch(host)):
         problems.append(("host", f"{where}: host {host!r} must match ^[a-z][a-z0-9-]{{0,30}}[a-z0-9]$ (a label, 2-32 characters, no dot)"))
     service = route.get("service")
-    if "service" in route and not (isinstance(service, str) and SERVICE_PATTERN.match(service)):
-        problems.append(("service", f"{where}: service {service!r} must be a Service name in the domain's namespace (a DNS label)"))
+    if "service" in route and not (isinstance(service, str) and SERVICE_PATTERN.fullmatch(service)):
+        problems.append(("service", f"{where}: service {service!r} must be <service> or <service>--<workload>, at most 51 characters"))
     port = route.get("port")
     # bool is an int in Python; YAML `true` is not a port.
     if "port" in route and not (isinstance(port, int) and not isinstance(port, bool) and 1 <= port <= 65535):
         problems.append(("port", f"{where}: port {port!r} must be an integer from 1 to 65535"))
     if "path" in route:
         path = route["path"]
-        if not (isinstance(path, str) and len(path) <= 128 and PATH_PATTERN.match(path)):
+        if not (isinstance(path, str) and len(path) <= 128 and PATH_PATTERN.fullmatch(path)):
             problems.append(("path", f"{where}: path {path!r} must be a prefix starting with /"))
     return problems
 
@@ -157,6 +193,7 @@ def check_uniqueness(routes):
     problems = []
     seen_host = {}
     seen_service = {}
+    seen_application = {}
     for exposure, domain, name, route, where in routes:
         host = route.get("host")
         if isinstance(host, str):
@@ -168,6 +205,12 @@ def check_uniqueness(routes):
                 ))
             else:
                 seen_host[host] = where
+        application = f"edge-{domain}-{name}"
+        if exposure == "external":
+            if application in seen_application:
+                problems.append(("application", f"{where}: Application {application} is already used by {seen_application[application]}"))
+            else:
+                seen_application[application] = where
         service = route.get("service")
         if exposure == "external" and isinstance(service, str):
             key = (domain, service)
@@ -190,7 +233,7 @@ def self_test():
     must-pass fixtures prove the rules do not refuse everything. The approved
     domains for all of them are in tests/check-fixtures/domains/.
     """
-    domains = domain_names(FIXTURES)
+    domains = approved(FIXTURES)
     all_ok = True
     for kind in ("must-fail", "must-pass"):
         cases = sorted(p for p in (FIXTURES / kind).iterdir() if p.is_dir())
@@ -213,6 +256,16 @@ def self_test():
                 else:
                     print(f"FAIL must-pass/{case.name}: refused by {', '.join(sorted(rules))}")
                     all_ok = False
+
+    # Made here, because this repository may not hold a link or a submodule, and some
+    # computers cannot hold a file name with a newline.
+    for label, name in (("a link", "external"), ("a Git submodule", ".gitmodules")):
+        with tempfile.TemporaryDirectory() as folder:
+            path = pathlib.Path(folder) / name
+            path.symlink_to("/etc") if label == "a link" else path.write_text("")
+            ok = [rule for rule, _ in check_repo(path.parent, domains)] == ["layout"]
+        all_ok = all_ok and ok
+        print("ok  " if ok else "FAIL", f"{label}: refused by [layout]")
     return all_ok
 
 
@@ -227,7 +280,7 @@ def main():
     if args.domains is None:
         parser.error("--domains is required unless --self-test is given")
 
-    problems = check_repo(REPO_ROOT, domain_names(args.domains))
+    problems = check_repo(REPO_ROOT, approved(args.domains))
     for rule, message in problems:
         # GitHub shows ::error lines as annotations on the pull request.
         print(f"::error::[{rule}] {message}")
