@@ -26,17 +26,25 @@ jobs:
       run:
         working-directory: edge-config
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
         with:
           path: edge-config
+          persist-credentials: false
 
       # The approved domains, from the organization that owns this copy.
       # The repository is public, so no token is needed.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
         with:
           repository: ${{ github.repository_owner }}/platform-domains
           ref: main
           path: platform-domains
+          persist-credentials: false
+
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          ref: main
+          path: main
+          persist-credentials: false
 
       # A check that has never been seen to fail is not evidence. Every
       # known-bad fixture must be refused, by the rule it names, before this
@@ -46,3 +54,11 @@ jobs:
 
       - name: Check the route files
         run: python3 scripts/check_routes.py --domains ../platform-domains
+
+      # Catches a pull request that loosens a rule and uses it. Merge the rule first.
+      # It guards against mistakes only: this workflow comes from the pull request too.
+      # The script checks the checkout that it sits in, so put main's copy in this one.
+      - name: Check them with main's copy of the check too
+        run: |
+          cp ../main/scripts/check_routes.py scripts/check_routes_main.py
+          python3 scripts/check_routes_main.py --domains ../platform-domains

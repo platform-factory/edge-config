@@ -1,1 +1,2 @@
 name: orders
+environments: [development, staging, production]

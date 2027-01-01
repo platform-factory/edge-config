@@ -1,0 +1,3 @@
+host: other
+service: other
+port: 80
